@@ -15,10 +15,10 @@ alias jqp="jq '.'"
 alias xmlp=" xmllint --format  -"
 
 alias cdf='eval `osascript /Applications/Utilities/OpenTerminal.app/Contents/Resources/Scripts/OpenTerminal.scpt `'
-alias la='exa -la'
-alias ls='exa'
-alias ll='exa -l'
-alias tree='exa --tree'
+#alias la='eza -la'
+#alias ls='eza'
+#alias ll='eza -l'
+alias tree='eza --tree'
 
 alias gs='git status'
 alias gds='git diff --staged'
@@ -55,6 +55,12 @@ alias tfp="terraform plan -no-color  | grep -E '^\s*.?[#~+-]'"
 alias start_typing_secrets="echo 'Note: You should be in a temp sub shell'; unset HISTFILE"
 
 #alias tf="AWS_PROFILE=cruds terraform"
-alias tf="~/Projects/cru-terraform/bin/cru-terraform"
+alias ctf="~/Projects/cru-terraform/bin/cru-terraform"
+alias tf="terraform"
 
 alias dnsquery='dscacheutil -q host -a name'
+
+alias structurizr-lite='docker run  -it --rm -p 8080:8080 -v .:/usr/local/structurizr structurizr/lite'
+
+# Private aliases, kept out of this public repo
+[ -f ~/.aliases.local ] && source ~/.aliases.local
