@@ -1,0 +1,46 @@
+# Claude Agent Theme - Warm oranges with dark background
+# Inspired by Claude's brand colors
+
+# Base colors
+background = 1a1614
+foreground = f4e8d8
+cursor-color = e07a3f
+cursor-text = 1a1614
+selection-background = 4a3428
+selection-foreground = f4e8d8
+
+# UI elements
+cursor-style = block
+cursor-style-blink = true
+
+# Black
+palette = 0=#2d2420
+palette = 8=#5a4a3f
+
+# Red
+palette = 1=#d45d4f
+palette = 9=#e07a5f
+
+# Green
+palette = 2=#87a878
+palette = 10=#9fbf8f
+
+# Yellow/Orange (Claude accent)
+palette = 3=#e89c5c
+palette = 11=#f4a261
+
+# Blue
+palette = 4=#6b8fb5
+palette = 12=#7ba3cc
+
+# Magenta
+palette = 5=#b58aa5
+palette = 13=#cc9fb8
+
+# Cyan
+palette = 6=#7ba3a3
+palette = 14=#8fbfbf
+
+# White
+palette = 7=#d4c4b0
+palette = 15=#f4e8d8
