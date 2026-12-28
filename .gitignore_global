@@ -4,3 +4,11 @@
 !/.idea/codeStyleSettings.xml
 *.iml
 .java-version
+
+dreeswork
+.matt
+
+# I can keep a local file to source to get my env the way i want it
+matt.env.sh
+
+/tmp
