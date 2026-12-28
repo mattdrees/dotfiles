@@ -1,0 +1,151 @@
+#!/usr/bin/env bash
+# disk-clean — reclaim regenerable disk space. Dry-run unless --apply.
+#
+# Usage:
+#   disk-clean                 # show what would be freed (default: safe tier)
+#   disk-clean --apply         # actually clear the safe tier
+#   disk-clean --tier=deep     # include re-download-heavy caches (maven, IDE indexes)
+#   disk-clean --tier=projects # also strip artifacts from projects dormant >60d
+#   disk-clean --tier=all --apply
+#
+# Tiers are cumulative: safe < deep < projects.
+# NEVER touches: browser profile data, docker volumes/images, ~/Documents, anything
+# not regenerable by a single well-known command.
+set -uo pipefail
+
+APPLY=0
+TIER=safe
+DORMANT_DAYS=60
+for a in "$@"; do
+  case "$a" in
+    --apply)      APPLY=1 ;;
+    --tier=*)     TIER="${a#--tier=}" ;;
+    --days=*)     DORMANT_DAYS="${a#--days=}" ;;
+    -h|--help)    sed -n '2,16p' "$0"; exit 0 ;;
+    *) echo "unknown arg: $a" >&2; exit 1 ;;
+  esac
+done
+case "$TIER" in safe|deep|projects|all) ;; *) echo "bad --tier: $TIER" >&2; exit 1;; esac
+[ "$TIER" = all ] && TIER=projects
+
+want() { # want <tier-of-this-item>
+  case "$1" in
+    safe)     return 0 ;;
+    deep)     [ "$TIER" = deep ] || [ "$TIER" = projects ] ;;
+    projects) [ "$TIER" = projects ] ;;
+  esac
+}
+
+FREED=0
+mb() { [ -e "$1" ] && echo $(( $(du -sxk "$1" 2>/dev/null | cut -f1) / 1024 )) || echo 0; }
+
+# drop <tier> <label> <path...>
+drop() {
+  local tier="$1" label="$2"; shift 2
+  want "$tier" || return 0
+  local total=0 present=()
+  for p in "$@"; do [ -e "$p" ] && { total=$((total + $(mb "$p"))); present+=("$p"); }; done
+  [ "${#present[@]}" -eq 0 ] && return 0
+  [ "$total" -lt 1 ] && return 0
+  if [ "$APPLY" = 1 ]; then
+    rm -rf "${present[@]}" 2>/dev/null
+    printf "  \033[32m✓\033[0m %6sM  %s\n" "$total" "$label"
+  else
+    printf "    %6sM  %s\n" "$total" "$label"
+  fi
+  FREED=$((FREED + total))
+}
+
+# run <tier> <label> <command...> — for tools with their own cleanup verb
+run() {
+  local tier="$1" label="$2" probe="$3"; shift 3
+  want "$tier" || return 0
+  local before; before=$(mb "$probe")
+  [ "$before" -lt 1 ] && return 0
+  if [ "$APPLY" = 1 ]; then
+    "$@" >/dev/null 2>&1
+    local after; after=$(mb "$probe")
+    printf "  \033[32m✓\033[0m %6sM  %s\n" "$((before - after))" "$label"
+    FREED=$((FREED + before - after))
+  else
+    printf "    %6sM  %s\n" "$before" "$label"
+    FREED=$((FREED + before))
+  fi
+}
+
+echo
+if [ "$APPLY" = 1 ]; then echo "disk-clean: APPLYING (tier=$TIER)"; else echo "disk-clean: DRY RUN (tier=$TIER) — pass --apply to execute"; fi
+echo "before: $(df -h /System/Volumes/Data | awk 'NR==2{print $4}') free"
+echo
+
+echo "package manager caches"
+run  safe "uv cache"            "$HOME/.cache/uv"                     uv cache clean --force
+run  safe "npm cache"           "$HOME/.npm/_cacache"                 npm cache clean --force
+run  safe "pip cache"           "$HOME/Library/Caches/pip"            python3 -m pip cache purge
+run  safe "homebrew cache"      "$HOME/Library/Caches/Homebrew"       brew cleanup -s --prune=all
+drop safe "poetry artifacts"    "$HOME/Library/Caches/pypoetry/cache" "$HOME/Library/Caches/pypoetry/artifacts"
+drop safe "node-gyp"            "$HOME/Library/Caches/node-gyp"
+drop safe "yarn / bun"          "$HOME/Library/Caches/Yarn" "$HOME/Library/Caches/bun"
+drop safe "gradle caches"       "$HOME/.gradle/caches" "$HOME/.gradle/wrapper" "$HOME/.gradle/daemon"
+run  safe "go build+mod cache"  "$HOME/Library/Caches/go-build"       go clean -cache -modcache -testcache
+
+echo
+echo "app + tool caches"
+drop safe "Chrome http cache"     "$HOME/Library/Caches/Google"
+drop safe "JetBrains indexes"     "$HOME/Library/Caches/JetBrains"
+drop safe "JetBrains logs"        "$HOME/Library/Logs/JetBrains"
+drop safe "Playwright browsers"   "$HOME/Library/Caches/ms-playwright" "$HOME/Library/Caches/ms-playwright-go"
+drop safe "Puppeteer / Selenium"  "$HOME/.cache/puppeteer" "$HOME/.cache/selenium"
+drop safe "trivy vuln db"         "$HOME/Library/Caches/java-db" "$HOME/Library/Caches/fanal"
+drop safe "colima / dagger"       "$HOME/Library/Caches/colima" "$HOME/Library/Caches/dagger"
+
+echo
+echo "docker (build cache only — images, containers and volumes untouched)"
+if docker info >/dev/null 2>&1; then
+  bc=$(docker system df --format '{{.Type}} {{.Reclaimable}}' 2>/dev/null | awk '/Build/{gsub(/[^0-9.]/,"",$2); print int($2)}')
+  if [ -n "${bc:-}" ] && [ "${bc:-0}" -gt 0 ]; then
+    if [ "$APPLY" = 1 ]; then
+      docker builder prune -af >/dev/null 2>&1
+      printf "  \033[32m✓\033[0m ~%5sG  docker build cache\n" "$bc"
+    else
+      printf "    ~%5sG  docker build cache\n" "$bc"
+    fi
+  fi
+else
+  echo "    (docker not running)"
+fi
+
+echo
+echo "deep — these cost a re-download / re-index"
+drop deep "maven repository"   "$HOME/.m2/repository"
+drop deep "cargo registry"     "$HOME/.cargo/registry/cache" "$HOME/.cargo/registry/src"
+drop deep "current IDE index"  "$HOME/Library/Caches/JetBrains"
+
+if want projects && [ -d "$HOME/Projects" ]; then
+  echo
+  echo "project artifacts (dormant >${DORMANT_DAYS}d)"
+  now=$(date +%s)
+  cd "$HOME/Projects" || exit 0
+  for p in */; do
+    p="${p%/}"; [ -d "$p" ] || continue
+    last=""
+    [ -d "$p/.git" ] && last=$(git -C "$p" log -1 --format=%ct 2>/dev/null)
+    [ -z "$last" ] && last=$(stat -f %m "$p" 2>/dev/null)
+    [ $(( (now - last) / 86400 )) -lt "$DORMANT_DAYS" ] && continue
+    dirs=()
+    while IFS= read -r d; do dirs+=("$d"); done < <(find "$p" -type d \
+        \( -name node_modules -o -name .venv -o -name .terraform \
+        -o -name .next -o -name target \) -prune -print 2>/dev/null)
+    [ "${#dirs[@]}" -eq 0 ] && continue
+    drop projects "$p" "${dirs[@]}"
+  done
+fi
+
+echo
+echo "─────────────────────────────────────────"
+if [ "$APPLY" = 1 ]; then
+  echo "freed:  ~${FREED}M"
+  echo "after:  $(df -h /System/Volumes/Data | awk 'NR==2{print $4}') free"
+else
+  echo "would free: ~${FREED}M   (re-run with --apply)"
+fi

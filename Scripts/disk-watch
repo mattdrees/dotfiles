@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# disk-watch — notify when free space drops below a threshold.
+# Run from a LaunchAgent (see ~/Library/LaunchAgents/com.mattdrees.diskwatch.plist).
+#   disk-watch [threshold_gb]     default 40
+set -uo pipefail
+
+THRESHOLD="${1:-40}"
+FREE=$(df -g /System/Volumes/Data | awk 'NR==2{print $4}')
+STATE="$HOME/.cache/disk-watch.last"
+mkdir -p "$(dirname "$STATE")"
+
+[ "$FREE" -ge "$THRESHOLD" ] && { echo "$FREE" > "$STATE"; exit 0; }
+
+# Don't re-nag more than once a day.
+STAMP="$HOME/.cache/disk-watch.notified"
+if [ -f "$STAMP" ] && [ "$(find "$STAMP" -mtime -1 2>/dev/null)" ]; then exit 0; fi
+touch "$STAMP"
+
+if [ "$FREE" -lt 15 ]; then urgency="critical"; else urgency="low"; fi
+osascript -e "display notification \"${FREE}Gi free — run: disk-clean --apply\" with title \"Disk space ${urgency}\" sound name \"Basso\"" 2>/dev/null
+
+echo "$(date '+%Y-%m-%d %H:%M') ${FREE}Gi free (threshold ${THRESHOLD})" >> "$HOME/.cache/disk-watch.log"

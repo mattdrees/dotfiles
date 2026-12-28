@@ -1,0 +1,106 @@
+#!/usr/bin/env bash
+# disk-report — where is the disk going, and what's safely reclaimable?
+# Usage: disk-report [--full]
+#   --full  also scan ~/Projects for stale build artifacts and big .git dirs (slow)
+set -uo pipefail
+
+FULL=0
+[ "${1:-}" = "--full" ] && FULL=1
+
+hr() { printf '%s\n' "────────────────────────────────────────────────────────────"; }
+h()  { printf '\n\033[1m%s\033[0m\n' "$1"; hr; }
+
+# human-readable size of a path, "-" when missing
+sz() { [ -e "$1" ] && du -shx "$1" 2>/dev/null | cut -f1 || echo "-"; }
+# size in MB as integer, 0 when missing
+mb() { [ -e "$1" ] && echo $(( $(du -sxk "$1" 2>/dev/null | cut -f1) / 1024 )) || echo 0; }
+
+h "DISK"
+df -h /System/Volumes/Data | awk 'NR==1 || NR==2 {printf "%-16s %8s %8s %8s %6s\n", $1, $2, $3, $4, $5}'
+avail=$(df -g /System/Volumes/Data | awk 'NR==2{print $4}')
+if   [ "$avail" -lt 10 ]; then printf '\033[31m  CRITICAL: %sGi free\033[0m\n' "$avail"
+elif [ "$avail" -lt 30 ]; then printf '\033[33m  LOW: %sGi free\033[0m\n' "$avail"
+else                           printf '\033[32m  OK: %sGi free\033[0m\n' "$avail"
+fi
+
+h "TOP CONSUMERS IN HOME"
+du -shx "$HOME"/* "$HOME"/.[!.]* 2>/dev/null | sort -rh | head -15
+
+h "RECLAIMABLE CACHES"
+# label -> path. Everything here regenerates on demand.
+caches=(
+  "uv (python pkgs)|$HOME/.cache/uv"
+  "Homebrew|$HOME/Library/Caches/Homebrew"
+  "npm|$HOME/.npm"
+  "pip|$HOME/Library/Caches/pip"
+  "poetry|$HOME/Library/Caches/pypoetry"
+  "gradle|$HOME/.gradle/caches"
+  "gradle wrapper dists|$HOME/.gradle/wrapper"
+  "maven repo|$HOME/.m2/repository"
+  "go build|$HOME/Library/Caches/go-build"
+  "go modules|$HOME/go/pkg/mod"
+  "cargo registry|$HOME/.cargo/registry"
+  "JetBrains indexes|$HOME/Library/Caches/JetBrains"
+  "JetBrains logs|$HOME/Library/Logs/JetBrains"
+  "Chrome http cache|$HOME/Library/Caches/Google"
+  "Playwright browsers|$HOME/Library/Caches/ms-playwright"
+  "Puppeteer browsers|$HOME/.cache/puppeteer"
+  "trivy java db|$HOME/Library/Caches/java-db"
+  "node-gyp|$HOME/Library/Caches/node-gyp"
+  "Yarn|$HOME/Library/Caches/Yarn"
+  "bun|$HOME/Library/Caches/bun"
+)
+total=0
+for entry in "${caches[@]}"; do
+  label="${entry%%|*}"; path="${entry#*|}"
+  m=$(mb "$path")
+  [ "$m" -lt 50 ] && continue
+  printf "  %6sM  %s\n" "$m" "$label"
+  total=$((total + m))
+done
+printf "  %6sM  \033[1mTOTAL\033[0m\n" "$total"
+
+h "DOCKER"
+if docker info >/dev/null 2>&1; then
+  docker system df 2>/dev/null
+  echo "  raw disk image: $(sz "$HOME/Library/Containers/com.docker.docker/Data/vms/0/data/Docker.raw")"
+else
+  echo "  docker not running"
+fi
+
+h "OTHER USER ACCOUNTS"
+for d in /Users/*/; do
+  u=$(basename "$d")
+  case "$u" in Shared|"$(whoami)") continue;; esac
+  printf "  %6sM  %s\n" "$(mb "$d")" "$u"
+done
+
+h "TRASH (space is NOT freed until emptied)"
+printf "  %6sM  ~/.Trash\n" "$(mb "$HOME/.Trash")"
+
+if [ "$FULL" = 1 ]; then
+  h "STALE PROJECT ARTIFACTS (dormant >60d)"
+  now=$(date +%s)
+  cd "$HOME/Projects" 2>/dev/null || exit 0
+  for p in */; do
+    p="${p%/}"; [ -d "$p" ] || continue
+    last=""
+    [ -d "$p/.git" ] && last=$(git -C "$p" log -1 --format=%ct 2>/dev/null)
+    [ -z "$last" ] && last=$(stat -f %m "$p" 2>/dev/null)
+    days=$(( (now - last) / 86400 ))
+    [ "$days" -lt 60 ] && continue
+    art=$(find "$p" -type d \( -name node_modules -o -name .venv -o -name .terraform \
+          -o -name .next -o -name vendor -o -name target \) -prune -print0 2>/dev/null \
+          | xargs -0 du -sxk 2>/dev/null | awk '{s+=$1} END {printf "%.0f", s/1024}')
+    [ -z "$art" ] && art=0
+    [ "$art" -gt 50 ] && printf "  %6sM  %5sd  %s\n" "$art" "$days" "$p"
+  done | sort -rn | head -25
+
+  h "LARGE .git DIRS (candidates for 'git gc')"
+  for d in */.git; do
+    m=$(mb "$d"); [ "$m" -gt 200 ] && printf "  %6sM  %s\n" "$m" "${d%/.git}"
+  done | sort -rn | head -10
+fi
+
+echo
+echo "Run 'disk-clean' to reclaim the safe categories above."
