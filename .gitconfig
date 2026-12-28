@@ -2,12 +2,15 @@
 	name = Matt Drees
 	email = matt.drees@cru.org
 [core]
-	excludesfile = /Users/mattdrees/.gitignore_global
+	excludesFile = /Users/matt.drees/.gitignore_global
 	autocrlf = input
 	whitespace = tab-in-indent
+	attributesfile = /Users/matt.drees/.gitattributes
+	pager = delta
+	sharedRepository = group
 [difftool "sourcetree"]
 	cmd = opendiff \"$LOCAL\" \"$REMOTE\"
-	path = 
+	path =
 [mergetool "sourcetree"]
 	cmd = /Applications/Sourcetree.app/Contents/Resources/opendiff-w.sh \"$LOCAL\" \"$REMOTE\" -ancestor \"$BASE\" -merge \"$MERGED\"
 	trustExitCode = true
@@ -16,7 +19,8 @@
 [color]
 	ui = true
 [push]
-	default = upstream
+	default = simple
+	autoSetupRemote = true
 [branch]
 	autosetuprebase = always
 [branch "*branch-name*"]
@@ -26,7 +30,8 @@
 	colorMoved = true
 	colorMovedWS = allow-indentation-change
 [commit]
-	template = /Users/mattdrees/.stCommitMsg
+	template = ~/.stCommitMsg
+	gpgSign = true
 [alias]
 	a = add
 	alias = config --get-regexp ^alias\\.
@@ -55,3 +60,23 @@
 	textconv = gpg --use-agent -q --batch --decrypt
 [rebase]
 	autoSquash = true
+[gpg]
+	format = ssh
+[tag]
+	gpgSign = true
+[gpg "ssh"]
+	allowedSignersFile = /Users/matt.drees/.ssh/allowed_signers
+[init]
+	defaultBranch = main
+[merge]
+	conflictStyle = zdiff3
+[merge "mergiraf"]
+	name = mergiraf
+	driver = mergiraf merge --git %O %A %B -s %S -x %X -y %Y -p %P -l %L
+[interactive]
+	diffFilter = delta --color-only
+[delta]
+	navigate = true
+# signingKey, safe.directory and maintenance.repo live here, outside this public repo
+[include]
+	path = ~/.gitconfig.local
