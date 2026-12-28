@@ -1,3 +1,7 @@
+# The following lines were added by Docker Desktop to add commands to your PATH.
+export PATH="$PATH:/Users/matt.drees/.docker/bin"
+# End of Docker Desktop section.
+
 source ~/.profile
 
 [[ -s "$HOME/.unpublished_env" ]] && source "$HOME/.unpublished_env"
