@@ -1,3 +1,8 @@
+# From https://docs.brew.sh/Shell-Completion#configuring-completions-in-zsh
+# This needs to happen before the compinit call done by sourcing oh-my-zsh.sh.
+FPATH="$(brew --prefix)/share/zsh/site-functions:${FPATH}"
+
+
 # Enable Powerlevel10k instant prompt. Should stay close to the top of ~/.zshrc.
 # Initialization code that may require console input (password prompts, [y/n]
 # confirmations, etc.) must go above this block; everything else may go below.
@@ -78,7 +83,14 @@ ZSH_THEME="powerlevel10k/powerlevel10k"
 # Custom plugins may be added to $ZSH_CUSTOM/plugins/
 # Example format: plugins=(rails git textmate ruby lighthouse)
 # Add wisely, as too many plugins slow down shell startup.
-plugins=(git)
+plugins=(
+  macos
+  brew
+  asdf
+  git
+  mvn
+  gcloud
+)
 
 source $ZSH/oh-my-zsh.sh
 
@@ -106,5 +118,36 @@ source $ZSH/oh-my-zsh.sh
 
 source ~/.aliases
 
+# Setting up project-specific env variables; nothing for now
+#source ~/.giverc
+
+
 # To customize prompt, run `p10k configure` or edit ~/.p10k.zsh.
 [[ ! -f ~/.p10k.zsh ]] || source ~/.p10k.zsh
+
+# Secretive ssh agent
+# https://github.com/maxgoedjen/secretive
+export SSH_AUTH_SOCK=/Users/matt.drees/Library/Containers/com.maxgoedjen.Secretive.SecretAgent/Data/socket.ssh
+
+# Cargo (Rust)
+export PATH="$HOME/.cargo/bin:$PATH"
+
+# Created by `pipx` on 2025-04-10 14:52:25
+export PATH="$PATH:/Users/matt.drees/.local/bin"
+
+# because homebrew doesn't do sqlplus
+export PATH=$PATH:/opt/oracle/instantclient_23_3
+
+# not sure why the sqlcl homebrew formula can't use hombrew's path
+export PATH=/opt/homebrew/Caskroom/sqlcl/25.2.2.199.0918/sqlcl/bin:"$PATH"
+
+export OCI_DIR="$HOME/Downloads/instantclient_23_3"
+source ~/.functions.zsh
+
+# Added by Antigravity
+export PATH="/Users/matt.drees/.antigravity/antigravity/bin:$PATH"
+
+source ~/.gws-update.zsh
+
+# Private settings, kept out of this public repo
+[[ ! -f ~/.zshrc.local ]] || source ~/.zshrc.local
