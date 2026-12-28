@@ -1,6 +1,5 @@
-#!/usr/bin/env bash
+# should be sourced by bash or zsh
 
-export LESSOPEN="|/usr/local/bin/lesspipe.sh %s" LESS_ADVANCED_PREPROCESSOR=1
 less_options='
   --quit-if-one-screen
   --ignore-case
