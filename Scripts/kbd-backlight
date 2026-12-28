@@ -1,0 +1,26 @@
+#!/usr/bin/env swift
+// kbd-backlight — set keyboard backlight via private CoreBrightness framework
+// Usage: kbd-backlight [level]   level 0.0-1.0, default 0 (off)
+//   setting a level also disables auto-brightness so it sticks
+import Foundation
+
+let level = Float(CommandLine.arguments.dropFirst().first ?? "0") ?? 0
+
+Bundle(path: "/System/Library/PrivateFrameworks/CoreBrightness.framework")!.load()
+let client = (NSClassFromString("KeyboardBrightnessClient") as! NSObject.Type).init()
+let ids = client.perform(NSSelectorFromString("copyKeyboardBacklightIDs"))!.takeRetainedValue() as! [NSNumber]
+
+typealias SetFn = @convention(c) (AnyObject, Selector, Float, UInt64) -> Bool
+typealias AutoFn = @convention(c) (AnyObject, Selector, Bool, UInt64) -> Bool
+let setSel = NSSelectorFromString("setBrightness:forKeyboard:")
+let autoSel = NSSelectorFromString("enableAutoBrightness:forKeyboard:")
+let setBrightness = unsafeBitCast(client.method(for: setSel), to: SetFn.self)
+let enableAuto = unsafeBitCast(client.method(for: autoSel), to: AutoFn.self)
+
+for id in ids {
+    _ = enableAuto(client, autoSel, false, id.uint64Value)
+    if !setBrightness(client, setSel, level, id.uint64Value) {
+        FileHandle.standardError.write("failed for keyboard \(id)\n".data(using: .utf8)!)
+        exit(1)
+    }
+}

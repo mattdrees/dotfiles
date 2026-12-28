@@ -1,0 +1,2 @@
+#!/usr/bin/env bash
+exec uv --project /Users/matt.drees/Projects/gsheet run gsheet2csv "$@"
